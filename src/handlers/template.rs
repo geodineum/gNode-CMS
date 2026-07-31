@@ -78,7 +78,7 @@ pub fn register(
         }),
         example: r#"{"cmd":"render_template","params":{"template_id":"homepage","variables":{"title":"Welcome"}}}"#,
         async_capable: true,
-        lane: Lane::Fast,
+        lane: Lane::Concurrent,
     });
 
     descriptors.push(CommandDescriptor {
@@ -101,7 +101,7 @@ pub fn register(
         }),
         example: r#"{"cmd":"render_string","params":{"template":"Hello {{ name }}!","variables":{"name":"World"}}}"#,
         async_capable: true,
-        lane: Lane::Fast,
+        lane: Lane::Concurrent,
     });
 
     descriptors.push(CommandDescriptor {
@@ -124,7 +124,7 @@ pub fn register(
         }),
         example: r#"{"cmd":"serve_fragment","params":{"fragment_id":"nav-header"}}"#,
         async_capable: true,
-        lane: Lane::Fast,
+        lane: Lane::Concurrent,
     });
 
     descriptors.push(CommandDescriptor {
@@ -144,7 +144,7 @@ pub fn register(
         }),
         example: r#"{"cmd":"list_templates","params":{}}"#,
         async_capable: true,
-        lane: Lane::Fast,
+        lane: Lane::Concurrent,
     });
 
     descriptors.push(CommandDescriptor {
@@ -168,7 +168,7 @@ pub fn register(
         }),
         example: r#"{"cmd":"discover_similar_templates","params":{"template_id":"homepage","limit":5}}"#,
         async_capable: true,
-        lane: Lane::Fast,
+        lane: Lane::Concurrent,
     });
 
     descriptors.push(CommandDescriptor {
@@ -191,7 +191,7 @@ pub fn register(
         }),
         example: r#"{"cmd":"discover_templates_by_capability","params":{"capabilities":{"cacheability":0.8,"complexity":0.3},"limit":10}}"#,
         async_capable: true,
-        lane: Lane::Fast,
+        lane: Lane::Concurrent,
     });
 
     descriptors.push(CommandDescriptor {
@@ -214,7 +214,7 @@ pub fn register(
         }),
         example: r#"{"cmd":"get_template_capabilities","params":{"template_id":"homepage"}}"#,
         async_capable: true,
-        lane: Lane::Fast,
+        lane: Lane::Concurrent,
     });
 }
 

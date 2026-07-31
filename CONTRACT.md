@@ -20,7 +20,7 @@
 | Command | Required params | Optional params | Returns |
 |---|---|---|---|
 | `render_template` | `template_id: string` | `variables: object`, `cache_output: bool` | `{status:ok, html:string, template_id:string, cached:bool}` (template.rs:34,77-79,199-260) |
-| `render_string` | `template: string` (ad-hoc Tera source) | `variables: object` | `{html:string}` — renders an unregistered template string; `Lane::Fast`, async-capable (template.rs:85-105,288-350) |
+| `render_string` | `template: string` (ad-hoc Tera source) | `variables: object` | `{html:string}` — renders an unregistered template string; `Lane::Concurrent`, async-capable (template.rs:85-105,288-350) |
 | `serve_fragment` | `key: string` | `hx_trigger: string`, `cache_control: string` | `{status:ok, html:string, headers:object, key:string}` (template.rs:35,85-101,262-333) |
 | `list_templates` | — | — | `{matches:[{template_id, service_id, capabilities:object, dimension_count:int}], count:int}` (template.rs:38,104-122,340-388) |
 | `discover_similar_templates` | `template_id: string` | `max_distance: float=0.3` | `{template_id, similar_templates:[{template_id, distance:float, similarity:float, capabilities:object}], count:int, max_distance:float}` (template.rs:39,124-146,390-492) |
@@ -146,7 +146,7 @@ Template `variables` as objects; `manifest` as object with nested arrays/objects
 |---|---|---|
 | `CommandResult` | `{success(Value)->Self, error(String)->Self, success_json(String)->Self}` | template.rs:34,254-259 |
 | `CommandDescriptor` | `{lane:Lane, name:&str, category:&str, description:&str, params_schema:Value, returns_schema:Value, example:&str, async_capable:bool}` | template.rs:58-79 |
-| `Lane` (enum) | `Fast` (descriptor lane field) | template.rs:59 |
+| `Lane` (enum) | `Concurrent` (descriptor lane field) | template.rs:59 |
 | `Command` (from `crate::daemon`) | `{id:string, parameters:Value (Map)}` | template.rs:199-209 |
 | `GeometricTopology` | `{services:HashMap<String,Service>, capability_dimensions:Vec<String>, dimensions:usize}` | template.rs:354-375 |
 | `Service` (topology) | `{point:FixedVector, metadata:object}` | template.rs:368-375 |

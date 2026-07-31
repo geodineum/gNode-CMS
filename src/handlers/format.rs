@@ -54,7 +54,7 @@ pub fn register(
         returns_schema: json!({"type": "object", "properties": {"status": {"type": "string"}, "format_name": {"type": "string"}}}),
         example: r#"{"cmd":"register_format","params":{"format_definition":{"name":"my_format","schema":{"type":"object"},"patterns":[{"pattern_type":"prefix","pattern":"{\"fmt\":","confidence":0.9}]}}}"#,
         async_capable: true,
-        lane: Lane::Fast,
+        lane: Lane::Concurrent,
     });
     descriptors.push(CommandDescriptor {
         name: "list_formats",
@@ -64,7 +64,7 @@ pub fn register(
         returns_schema: json!({"type": "array", "items": {"type": "object", "description": "Format definition including name, schema, and detection patterns"}}),
         example: r#"{"cmd":"list_formats","params":{}}"#,
         async_capable: true,
-        lane: Lane::Fast,
+        lane: Lane::Concurrent,
     });
     descriptors.push(CommandDescriptor {
         name: "detect_format",
@@ -74,7 +74,7 @@ pub fn register(
         returns_schema: json!({"type": "object", "properties": {"format_name": {"type": "string"}, "version": {"type": "string"}, "confidence": {"type": "number", "minimum": 0.0, "maximum": 1.0}}}),
         example: r#"{"cmd":"detect_format","params":{"message":"{\"i\":\"1\",\"c\":\"ping\",\"p\":{}}"}}"#,
         async_capable: true,
-        lane: Lane::Fast,
+        lane: Lane::Concurrent,
     });
     descriptors.push(CommandDescriptor {
         name: "convert_format",
@@ -84,7 +84,7 @@ pub fn register(
         returns_schema: json!({"type": "object", "description": "The converted message in the target format"}),
         example: r#"{"cmd":"convert_format","params":{"source_format":"compact_json","target_format":"standard_json","message":"{\"i\":\"1\",\"c\":\"ping\",\"p\":{}}"}}"#,
         async_capable: true,
-        lane: Lane::Fast,
+        lane: Lane::Concurrent,
     });
 }
 

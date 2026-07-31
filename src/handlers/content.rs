@@ -71,7 +71,7 @@ pub fn register(
         }),
         example: r#"{"cmd":"content_store","params":{"key":"page/home","content":"<h1>Hello</h1>","content_type":"text/html","ttl":3600}}"#,
         async_capable: true,
-        lane: Lane::Fast,
+        lane: Lane::Concurrent,
     });
 
     descriptors.push(CommandDescriptor {
@@ -97,7 +97,7 @@ pub fn register(
         }),
         example: r#"{"cmd":"content_retrieve","params":{"key":"page/home"}}"#,
         async_capable: true,
-        lane: Lane::Fast,
+        lane: Lane::Concurrent,
     });
 
     descriptors.push(CommandDescriptor {
@@ -140,7 +140,7 @@ pub fn register(
         }),
         example: r#"{"cmd":"template_fragment","params":{"template_id":"header","content":"<header>{{ title }}</header>","variables":{"title":"Home"},"ttl":3600}}"#,
         async_capable: true,
-        lane: Lane::Fast,
+        lane: Lane::Concurrent,
     });
 
     descriptors.push(CommandDescriptor {
@@ -170,7 +170,7 @@ pub fn register(
         }),
         example: r#"{"cmd":"asset_bundle","params":{"assets":["styles/main.css","styles/theme.css"]}}"#,
         async_capable: true,
-        lane: Lane::Fast,
+        lane: Lane::Concurrent,
     });
 }
 
