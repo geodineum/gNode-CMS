@@ -4,8 +4,6 @@
 // These provide content storage, retrieval, and bundling with ValKey caching.
 
 use std::collections::HashMap;
-use std::sync::Arc;
-use std::sync::RwLock;
 use std::pin::Pin;
 use std::future::Future;
 use redis::Connection;
@@ -14,7 +12,6 @@ use serde::Deserialize;
 use log::{debug, warn};
 use serde_json::{Value, json};
 use crate::daemon::Command;
-use crate::GeometricTopology;
 use crate::integration::valkey_functions::{execute_function, execute_function_async};
 use crate::integration::processor::stream_utils::current_timestamp;
 use crate::integration::{minify_safe, compress_smart, decode_and_decompress};
@@ -194,7 +191,6 @@ struct ContentStoreParams {
 pub fn handle_content_store(
     command: &Command,
     conn: &mut Connection,
-    _topology: &Arc<RwLock<GeometricTopology>>,
     site_id: &str,
     debug_mode: bool
 ) -> CommandResult {
@@ -331,7 +327,6 @@ pub fn handle_content_store(
 pub fn handle_content_retrieve(
     command: &Command,
     conn: &mut Connection,
-    _topology: &Arc<RwLock<GeometricTopology>>,
     site_id: &str,
     debug_mode: bool
 ) -> CommandResult {
@@ -420,7 +415,6 @@ pub fn handle_content_retrieve(
 pub fn handle_template_fragment(
     command: &Command,
     conn: &mut Connection,
-    _topology: &Arc<RwLock<GeometricTopology>>,
     site_id: &str,
     debug_mode: bool
 ) -> CommandResult {
@@ -521,7 +515,6 @@ pub fn handle_template_fragment(
 pub fn handle_asset_bundle(
     command: &Command,
     conn: &mut Connection,
-    _topology: &Arc<RwLock<GeometricTopology>>,
     site_id: &str,
     debug_mode: bool
 ) -> CommandResult {
@@ -641,7 +634,6 @@ pub fn handle_asset_bundle(
 pub fn handle_content_store_async<'a>(
     command: &'a Command,
     conn: &'a mut AsyncConnection,
-    _topology: &'a Arc<RwLock<GeometricTopology>>,
     site_id: &'a str,
     debug_mode: bool,
 ) -> Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>> {
@@ -744,7 +736,6 @@ pub fn handle_content_store_async<'a>(
 pub fn handle_content_retrieve_async<'a>(
     command: &'a Command,
     conn: &'a mut AsyncConnection,
-    _topology: &'a Arc<RwLock<GeometricTopology>>,
     site_id: &'a str,
     debug_mode: bool,
 ) -> Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>> {
@@ -817,7 +808,6 @@ pub fn handle_content_retrieve_async<'a>(
 pub fn handle_template_fragment_async<'a>(
     command: &'a Command,
     conn: &'a mut AsyncConnection,
-    _topology: &'a Arc<RwLock<GeometricTopology>>,
     site_id: &'a str,
     debug_mode: bool,
 ) -> Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>> {
@@ -900,7 +890,6 @@ pub fn handle_template_fragment_async<'a>(
 pub fn handle_asset_bundle_async<'a>(
     command: &'a Command,
     conn: &'a mut AsyncConnection,
-    _topology: &'a Arc<RwLock<GeometricTopology>>,
     site_id: &'a str,
     debug_mode: bool,
 ) -> Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>> {

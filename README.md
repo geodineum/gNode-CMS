@@ -29,7 +29,7 @@ formats - all reached the same way as any gNode command, over the ValKey wire.
 ## Public build surface
 
 What you build against is the **command and Lua surface gNode-CMS adds to the
-daemon** - 23 commands across template, content, asset, and format domains, plus
+daemon** - 19 commands across template, content, asset, and format domains, plus
 the `GNODE_ASSET_*` FCALL library. You invoke them through the gNode wire
 protocol (an `XADD` to the unified stream, or via `gNode-Client`), exactly like a
 base command; you never call this repository directly.
@@ -47,7 +47,7 @@ extension signature and change together with a re-sign.
 ## Capabilities
 
 - **Template rendering** - Tera templates with variables, ad-hoc string
-  rendering, cached fragments, and capability-vector template discovery.
+  rendering, cached fragments.
 - **Content storage** - store and retrieve content with optional minification
   and gzip compression.
 - **Asset & manifest management** - asset CRUD and bundle-manifest CRUD, with the

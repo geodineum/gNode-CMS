@@ -5,7 +5,7 @@
 > this + `CONTRACT.scn.md` in sync with any change to `extension.yaml`, the four
 > handlers, or `gnode_asset.lua` (those changes also require a re-sign).
 
-**Role:** Signed Rust extension compiled into the gNode daemon. Provides Content Management System capabilities — template rendering, content storage/caching, asset bundling, and message-format registration — exposed as **23 registered daemon commands** across four handler families (`src/handlers/{template,content,asset,format}.rs`). State lives entirely in ValKey; the extension itself is a stateless command dispatcher.
+**Role:** Signed Rust extension compiled into the gNode daemon. Provides Content Management System capabilities — template rendering, content storage/caching, asset bundling, and message-format registration — exposed as **19 registered daemon commands** across four handler families (`src/handlers/{template,content,asset,format}.rs`). State lives entirely in ValKey; the extension itself is a stateless command dispatcher.
 
 `name: cms` · `version: 1.0.0` · `rust_feature: cms` (extension.yaml). No `tier:` field — tier is resolved by the daemon, not declared in the manifest. Ships as the default extension with gNode; serves as the reference implementation for the gNode extension system. Discovery: gNode `build.rs` reads `GNODE_EXT_CMS_PATH`, else a sibling clone at `../gNode-CMS/`.
 
@@ -13,7 +13,7 @@
 
 ## 1. PROVIDES
 
-23 commands registered into the daemon's command dispatcher at init via each handler's `register()` (e.g. `template.rs:28-193`). Each command is invoked through the daemon's normal command path; parameters arrive as a JSON object (`Command{id, parameters}`), results are `CommandResult` (`{success(Value)|error(String)|success_json(String)}`, `template.rs:34,254-259`).
+19 commands registered into the daemon's command dispatcher at init via each handler's `register()` (e.g. `template.rs:28-193`). Each command is invoked through the daemon's normal command path; parameters arrive as a JSON object (`Command{id, parameters}`), results are `CommandResult` (`{success(Value)|error(String)|success_json(String)}`, `template.rs:34,254-259`).
 
 ### 1.1 Template commands (`src/handlers/template.rs`)
 
@@ -22,10 +22,6 @@
 | `render_template` | `template_id: string` | `variables: object`, `cache_output: bool` | `{status:ok, html:string, template_id:string, cached:bool}` (template.rs:34,77-79,199-260) |
 | `render_string` | `template: string` (ad-hoc Tera source) | `variables: object` | `{html:string}` — renders an unregistered template string; `Lane::Concurrent`, async-capable (template.rs:85-105,288-350) |
 | `serve_fragment` | `key: string` | `hx_trigger: string`, `cache_control: string` | `{status:ok, html:string, headers:object, key:string}` (template.rs:35,85-101,262-333) |
-| `list_templates` | — | — | `{matches:[{template_id, service_id, capabilities:object, dimension_count:int}], count:int}` (template.rs:38,104-122,340-388) |
-| `discover_similar_templates` | `template_id: string` | `max_distance: float=0.3` | `{template_id, similar_templates:[{template_id, distance:float, similarity:float, capabilities:object}], count:int, max_distance:float}` (template.rs:39,124-146,390-492) |
-| `discover_templates_by_capability` | — | `filters: {capability_name:[operator, threshold]}` operators `< > <= >= = ==` | `{matches:[{template_id, capabilities:object}], count:int, filters_applied:object}` (template.rs:40,148-169,501-617) |
-| `get_template_capabilities` | `template_id: string` | — | `{template_id, capabilities:object, metadata:object}` (template.rs:41,171-192,619-666) |
 
 ### 1.2 Content commands (`src/handlers/content.rs`)
 
@@ -66,7 +62,6 @@
 |---|---|---|---|
 | `GNODE_ASSET_*` Lua functions | ValKey (gnode_asset.lua) | FCALL: `STORE/GET/DELETE/LIST`, `MANIFEST_SET/GET/DELETE/LIST`, `BUILD_STATUS` — see §3.1 | asset.rs:405-420; gnode_asset.lua:83-674 |
 | `GNODE_CACHE_SET` / `GNODE_CACHE_GET` | gNode daemon (core Lua) | `FCALL GNODE_CACHE_SET 0 key content ttl site_id`; `FCALL GNODE_CACHE_GET 0 key site_id` → JSON string `{ok:bool, ...}` | template.rs:244-251,288-298; content.rs:275-301,341-351 |
-| `GeometricTopology` (read-lock) | gNode daemon (topology) | `topology.read().ok()?` → guard; `services: HashMap<String, Service{point:FixedVector(8D), metadata:object}>`, `capability_dimensions: Vec<String>`, `dimensions: usize`; reached via `GNodeDaemon::get_topology_ref()` | template.rs:354-378,423-427,522-527 |
 | `Command` struct | gNode daemon (command module) | `{id:string, parameters: JsonValue (Map<String,Value>)}`; `parameters.get(k) -> Option<Value>` | template.rs:199-222,332-338 |
 | `minify_safe`, `compress_smart`, `decode_and_decompress` | `crate::integration` | `minify_safe(content, ct) -> (string, {minified_size, reduction_ratio})`; `compress_smart(content, ct) -> Result<(string, should_use:bool, {algorithm, compressed_size, compression_ratio})>`; `decode_and_decompress(&str) -> Result<String>` | content.rs:20,216-242,368-377; asset.rs:27,375-399 |
 | `template_renderer`, `current_timestamp` | `crate::integration` (Tera, stream_utils) | template registration/rendering; timestamping | template.rs:230-237; content.rs:216-242 |
@@ -132,11 +127,8 @@ Lua additionally registers `GNODE_ASSET_BUILD_STATUS` and `GNODE_ASSET_EXISTS` �
 ### 3.4 `GNODE_CACHE_SET` / `GNODE_CACHE_GET` response
 JSON string `{ok:bool, ...}`, or an error on parse failure (template.rs:244-251; content.rs:275-301).
 
-### 3.5 Template topology schema
-Service registered as `service_id = "template:{template_id}"`, `point = FixedVector` (8D capability coords), `metadata = object` (template.rs:364-375,429-436,537-538).
-
-### 3.6 Command parameter encoding (JSON)
-Template `variables` as objects; `manifest` as object with nested arrays/objects (JSON-encoded into Lua HASH fields); capability `filters` as `{capability_name:[operator, threshold]}`; `format_definition` as nested JSON (template.rs:213-217; asset.rs:323-326; format.rs:98-102).
+### 3.5 Command parameter encoding (JSON)
+Template `variables` as objects; `manifest` as object with nested arrays/objects (JSON-encoded into Lua HASH fields); `format_definition` as nested JSON (template.rs:213-217; asset.rs:323-326; format.rs:98-102).
 
 ---
 
@@ -148,8 +140,6 @@ Template `variables` as objects; `manifest` as object with nested arrays/objects
 | `CommandDescriptor` | `{lane:Lane, name:&str, category:&str, description:&str, params_schema:Value, returns_schema:Value, example:&str, async_capable:bool}` | template.rs:58-79 |
 | `Lane` (enum) | `Concurrent` (descriptor lane field) | template.rs:59 |
 | `Command` (from `crate::daemon`) | `{id:string, parameters:Value (Map)}` | template.rs:199-209 |
-| `GeometricTopology` | `{services:HashMap<String,Service>, capability_dimensions:Vec<String>, dimensions:usize}` | template.rs:354-375 |
-| `Service` (topology) | `{point:FixedVector, metadata:object}` | template.rs:368-375 |
 
 ---
 
@@ -185,8 +175,7 @@ Internal (within-component) risks observed in source — none currently break li
 2. **Implicit Lua↔Rust field mapping.** Manifest/asset HASH fields are abbreviated in Lua (`v, sc, bo, ca, ua`) and reconstructed to full names in Rust JSON. The mapping is implicit and unvalidated (gnode_asset.lua:417-427,481-499).
 3. **No template_id / bundle_id namespace check.** `template_fragment` and `asset_bundle` both store via cache functions with auto-generated keys; no validation prevents collision (content.rs:422-425 vs 510-533).
 4. **Format commands: single deterministic native path (former divergence retired).** The premium gNode-BROKER FCALL path and any ValKey fallback have been removed; the four format commands are served solely by the base-tier native FormatProcessor. Each returns one deterministic shape: `register_format` → `{status:"registered", format_name}` (async adds `"async":true`, format.rs:212,285); `detect_format` → `{format_name, version, confidence}`; `convert_format` → the converted message value; `list_formats` → an array of format definitions. If the processor is uninitialized the command returns a hard error — there is no divergent `{status,result,timestamp}` wrapper and no `#[cfg(feature="cms")]` gate.
-5. **Stale-topology reads.** Discovery commands read the topology under a read-lock with no staleness check or refresh trigger; async service registration may lag (template.rs:423-427).
-6. **No asset size validation.** Neither Lua (gnode_asset.lua:106-117) nor the Rust call site (asset.rs:405-428) validates content size before FCALL — oversized assets may silently succeed/truncate.
-7. **site_id not enforced at Lua.** `site_id` is a plain FCALL argument; scope isolation is the caller's responsibility.
+5. **No asset size validation.** Neither Lua (gnode_asset.lua:106-117) nor the Rust call site (asset.rs:405-428) validates content size before FCALL — oversized assets may silently succeed/truncate.
+6. **site_id not enforced at Lua.** `site_id` is a plain FCALL argument; scope isolation is the caller's responsibility.
 
 (For the ecosystem-wide COMMS / face_mapping / health-metrics drift items, see those components' contracts — they do not involve gNode-CMS directly.)

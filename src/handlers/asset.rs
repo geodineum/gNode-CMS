@@ -12,8 +12,6 @@
 //   Layer 2 (Rust): content processing (minification, compression) + validation
 
 use std::collections::HashMap;
-use std::sync::Arc;
-use std::sync::RwLock;
 use std::pin::Pin;
 use std::future::Future;
 use redis::Connection;
@@ -21,8 +19,7 @@ use redis::aio::MultiplexedConnection as AsyncConnection;
 use serde::Deserialize;
 use log::{debug, warn};
 use serde_json::{Value, json};
-use crate::daemon::{Command, GNodeDaemon};
-use crate::GeometricTopology;
+use crate::daemon::Command;
 use crate::integration::valkey_functions::execute_function;
 use crate::integration::{minify_safe, compress_smart, decode_and_decompress};
 
@@ -339,7 +336,6 @@ struct ManifestIdParams {
 pub fn handle_asset_store(
     command: &Command,
     conn: &mut Connection,
-    _topology: &Arc<RwLock<GeometricTopology>>,
     site_id: &str,
     debug_mode: bool,
 ) -> CommandResult {
@@ -432,7 +428,6 @@ pub fn handle_asset_store(
 pub fn handle_asset_get(
     command: &Command,
     conn: &mut Connection,
-    _topology: &Arc<RwLock<GeometricTopology>>,
     site_id: &str,
     debug_mode: bool,
 ) -> CommandResult {
@@ -492,7 +487,6 @@ pub fn handle_asset_get(
 pub fn handle_asset_delete(
     command: &Command,
     conn: &mut Connection,
-    _topology: &Arc<RwLock<GeometricTopology>>,
     site_id: &str,
     debug_mode: bool,
 ) -> CommandResult {
@@ -531,7 +525,6 @@ pub fn handle_asset_delete(
 pub fn handle_asset_list(
     command: &Command,
     conn: &mut Connection,
-    _topology: &Arc<RwLock<GeometricTopology>>,
     site_id: &str,
     debug_mode: bool,
 ) -> CommandResult {
@@ -575,7 +568,6 @@ pub fn handle_asset_list(
 pub fn handle_manifest_set(
     command: &Command,
     conn: &mut Connection,
-    _topology: &Arc<RwLock<GeometricTopology>>,
     site_id: &str,
     debug_mode: bool,
 ) -> CommandResult {
@@ -625,7 +617,6 @@ pub fn handle_manifest_set(
 pub fn handle_manifest_get(
     command: &Command,
     conn: &mut Connection,
-    _topology: &Arc<RwLock<GeometricTopology>>,
     site_id: &str,
     debug_mode: bool,
 ) -> CommandResult {
@@ -664,7 +655,6 @@ pub fn handle_manifest_get(
 pub fn handle_manifest_delete(
     command: &Command,
     conn: &mut Connection,
-    _topology: &Arc<RwLock<GeometricTopology>>,
     site_id: &str,
     debug_mode: bool,
 ) -> CommandResult {
@@ -703,7 +693,6 @@ pub fn handle_manifest_delete(
 pub fn handle_manifest_list(
     command: &Command,
     conn: &mut Connection,
-    _topology: &Arc<RwLock<GeometricTopology>>,
     site_id: &str,
     debug_mode: bool,
 ) -> CommandResult {
@@ -737,14 +726,13 @@ pub fn handle_manifest_list(
 pub fn handle_asset_store_async<'a>(
     command: &'a Command,
     _conn: &'a mut AsyncConnection,
-    _topology: &'a Arc<RwLock<GeometricTopology>>,
     site_id: &'a str,
     debug_mode: bool,
 ) -> Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>> {
     Box::pin(async move {
         match crate::integration::connection_manager::get_connection() {
             Ok(mut sync_conn) => {
-                handle_asset_store(command, &mut sync_conn, &GNodeDaemon::get_topology_ref(), site_id, debug_mode)
+                handle_asset_store(command, &mut sync_conn, site_id, debug_mode)
             },
             Err(e) => CommandResult::error(format!("Failed to get connection: {}", e)),
         }
@@ -754,14 +742,13 @@ pub fn handle_asset_store_async<'a>(
 pub fn handle_asset_get_async<'a>(
     command: &'a Command,
     _conn: &'a mut AsyncConnection,
-    _topology: &'a Arc<RwLock<GeometricTopology>>,
     site_id: &'a str,
     debug_mode: bool,
 ) -> Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>> {
     Box::pin(async move {
         match crate::integration::connection_manager::get_connection() {
             Ok(mut sync_conn) => {
-                handle_asset_get(command, &mut sync_conn, &GNodeDaemon::get_topology_ref(), site_id, debug_mode)
+                handle_asset_get(command, &mut sync_conn, site_id, debug_mode)
             },
             Err(e) => CommandResult::error(format!("Failed to get connection: {}", e)),
         }
@@ -771,14 +758,13 @@ pub fn handle_asset_get_async<'a>(
 pub fn handle_asset_delete_async<'a>(
     command: &'a Command,
     _conn: &'a mut AsyncConnection,
-    _topology: &'a Arc<RwLock<GeometricTopology>>,
     site_id: &'a str,
     debug_mode: bool,
 ) -> Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>> {
     Box::pin(async move {
         match crate::integration::connection_manager::get_connection() {
             Ok(mut sync_conn) => {
-                handle_asset_delete(command, &mut sync_conn, &GNodeDaemon::get_topology_ref(), site_id, debug_mode)
+                handle_asset_delete(command, &mut sync_conn, site_id, debug_mode)
             },
             Err(e) => CommandResult::error(format!("Failed to get connection: {}", e)),
         }
@@ -788,14 +774,13 @@ pub fn handle_asset_delete_async<'a>(
 pub fn handle_asset_list_async<'a>(
     command: &'a Command,
     _conn: &'a mut AsyncConnection,
-    _topology: &'a Arc<RwLock<GeometricTopology>>,
     site_id: &'a str,
     debug_mode: bool,
 ) -> Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>> {
     Box::pin(async move {
         match crate::integration::connection_manager::get_connection() {
             Ok(mut sync_conn) => {
-                handle_asset_list(command, &mut sync_conn, &GNodeDaemon::get_topology_ref(), site_id, debug_mode)
+                handle_asset_list(command, &mut sync_conn, site_id, debug_mode)
             },
             Err(e) => CommandResult::error(format!("Failed to get connection: {}", e)),
         }
@@ -805,14 +790,13 @@ pub fn handle_asset_list_async<'a>(
 pub fn handle_manifest_set_async<'a>(
     command: &'a Command,
     _conn: &'a mut AsyncConnection,
-    _topology: &'a Arc<RwLock<GeometricTopology>>,
     site_id: &'a str,
     debug_mode: bool,
 ) -> Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>> {
     Box::pin(async move {
         match crate::integration::connection_manager::get_connection() {
             Ok(mut sync_conn) => {
-                handle_manifest_set(command, &mut sync_conn, &GNodeDaemon::get_topology_ref(), site_id, debug_mode)
+                handle_manifest_set(command, &mut sync_conn, site_id, debug_mode)
             },
             Err(e) => CommandResult::error(format!("Failed to get connection: {}", e)),
         }
@@ -822,14 +806,13 @@ pub fn handle_manifest_set_async<'a>(
 pub fn handle_manifest_get_async<'a>(
     command: &'a Command,
     _conn: &'a mut AsyncConnection,
-    _topology: &'a Arc<RwLock<GeometricTopology>>,
     site_id: &'a str,
     debug_mode: bool,
 ) -> Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>> {
     Box::pin(async move {
         match crate::integration::connection_manager::get_connection() {
             Ok(mut sync_conn) => {
-                handle_manifest_get(command, &mut sync_conn, &GNodeDaemon::get_topology_ref(), site_id, debug_mode)
+                handle_manifest_get(command, &mut sync_conn, site_id, debug_mode)
             },
             Err(e) => CommandResult::error(format!("Failed to get connection: {}", e)),
         }
@@ -839,14 +822,13 @@ pub fn handle_manifest_get_async<'a>(
 pub fn handle_manifest_delete_async<'a>(
     command: &'a Command,
     _conn: &'a mut AsyncConnection,
-    _topology: &'a Arc<RwLock<GeometricTopology>>,
     site_id: &'a str,
     debug_mode: bool,
 ) -> Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>> {
     Box::pin(async move {
         match crate::integration::connection_manager::get_connection() {
             Ok(mut sync_conn) => {
-                handle_manifest_delete(command, &mut sync_conn, &GNodeDaemon::get_topology_ref(), site_id, debug_mode)
+                handle_manifest_delete(command, &mut sync_conn, site_id, debug_mode)
             },
             Err(e) => CommandResult::error(format!("Failed to get connection: {}", e)),
         }
@@ -856,14 +838,13 @@ pub fn handle_manifest_delete_async<'a>(
 pub fn handle_manifest_list_async<'a>(
     command: &'a Command,
     _conn: &'a mut AsyncConnection,
-    _topology: &'a Arc<RwLock<GeometricTopology>>,
     site_id: &'a str,
     debug_mode: bool,
 ) -> Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>> {
     Box::pin(async move {
         match crate::integration::connection_manager::get_connection() {
             Ok(mut sync_conn) => {
-                handle_manifest_list(command, &mut sync_conn, &GNodeDaemon::get_topology_ref(), site_id, debug_mode)
+                handle_manifest_list(command, &mut sync_conn, site_id, debug_mode)
             },
             Err(e) => CommandResult::error(format!("Failed to get connection: {}", e)),
         }

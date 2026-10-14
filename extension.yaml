@@ -25,14 +25,10 @@ lua_libraries:
   - gnode_asset
 rust_feature: cms
 commands:
-  # Template commands (7)
+  # Template commands (3)
   - render_template
   - render_string
   - serve_fragment
-  - list_templates
-  - discover_similar_templates
-  - discover_templates_by_capability
-  - get_template_capabilities
   # Content commands (4)
   - content_store
   - content_retrieve

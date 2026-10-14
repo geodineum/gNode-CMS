@@ -10,8 +10,6 @@
 // processor; detect/convert/list are pure in-memory native compute.
 
 use std::collections::HashMap;
-use std::sync::Arc;
-use std::sync::RwLock;
 use std::pin::Pin;
 use std::future::Future;
 use redis::Connection;
@@ -19,7 +17,6 @@ use redis::aio::MultiplexedConnection as AsyncConnection;
 use log::{debug, warn};
 use serde_json::{Value, json};
 use crate::daemon::{Command, GNodeDaemon};
-use crate::GeometricTopology;
 
 use super::types::{CommandResult, CommandDescriptor, Lane, CommandHandlerFn, AsyncCommandHandlerFn};
 
@@ -193,7 +190,6 @@ fn native_list() -> CommandResult {
 pub fn handle_register_format(
     command: &Command,
     conn: &mut Connection,
-    _topology: &Arc<RwLock<GeometricTopology>>,
     _site_id: &str,
     debug_mode: bool,
 ) -> CommandResult {
@@ -219,7 +215,6 @@ pub fn handle_register_format(
 pub fn handle_list_formats(
     command: &Command,
     _conn: &mut Connection,
-    _topology: &Arc<RwLock<GeometricTopology>>,
     _site_id: &str,
     debug_mode: bool,
 ) -> CommandResult {
@@ -233,7 +228,6 @@ pub fn handle_list_formats(
 pub fn handle_detect_format(
     command: &Command,
     _conn: &mut Connection,
-    _topology: &Arc<RwLock<GeometricTopology>>,
     _site_id: &str,
     debug_mode: bool,
 ) -> CommandResult {
@@ -247,7 +241,6 @@ pub fn handle_detect_format(
 pub fn handle_convert_format(
     command: &Command,
     _conn: &mut Connection,
-    _topology: &Arc<RwLock<GeometricTopology>>,
     _site_id: &str,
     debug_mode: bool,
 ) -> CommandResult {
@@ -265,7 +258,6 @@ pub fn handle_convert_format(
 pub fn handle_register_format_async<'a>(
     command: &'a Command,
     conn: &'a mut AsyncConnection,
-    _topology: &'a Arc<RwLock<GeometricTopology>>,
     _site_id: &'a str,
     debug_mode: bool,
 ) -> Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>> {
@@ -293,7 +285,6 @@ pub fn handle_register_format_async<'a>(
 pub fn handle_list_formats_async<'a>(
     command: &'a Command,
     _conn: &'a mut AsyncConnection,
-    _topology: &'a Arc<RwLock<GeometricTopology>>,
     _site_id: &'a str,
     debug_mode: bool,
 ) -> Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>> {
@@ -309,7 +300,6 @@ pub fn handle_list_formats_async<'a>(
 pub fn handle_detect_format_async<'a>(
     command: &'a Command,
     _conn: &'a mut AsyncConnection,
-    _topology: &'a Arc<RwLock<GeometricTopology>>,
     _site_id: &'a str,
     debug_mode: bool,
 ) -> Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>> {
@@ -325,7 +315,6 @@ pub fn handle_detect_format_async<'a>(
 pub fn handle_convert_format_async<'a>(
     command: &'a Command,
     _conn: &'a mut AsyncConnection,
-    _topology: &'a Arc<RwLock<GeometricTopology>>,
     _site_id: &'a str,
     debug_mode: bool,
 ) -> Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>> {
