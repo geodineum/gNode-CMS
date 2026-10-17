@@ -14,7 +14,7 @@
 
 name: cms
 display_name: Content Management System
-version: "1.0.0"
+version: "2.0.0"
 description: >-
   Template rendering with Tera engine and topology-integrated DAG tracking,
   content storage with minification and compression, manifest-driven asset
