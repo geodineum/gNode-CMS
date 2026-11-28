@@ -110,11 +110,6 @@ server.register_function{
         -- Store content
         server.call('SET', content_key, content)
 
-        -- Apply TTL if specified (0 = no expiry)
-        if ttl > 0 then
-            server.call('EXPIRE', content_key, ttl)
-            server.call('EXPIRE', meta_key, ttl)
-        end
 
         -- Compute a simple content hash (ETag) using string length + first/last chars
         -- This is a lightweight fingerprint, not cryptographic
@@ -131,6 +126,14 @@ server.register_function{
             'ua', tostring(now),
             'v', version,
             'etag', etag)
+
+        -- TTL after both keys exist (EXPIRE on a missing key does nothing); 0 = no expiry for either
+        if ttl > 0 then
+            server.call('EXPIRE', content_key, ttl)
+            server.call('EXPIRE', meta_key, ttl)
+        else
+            server.call('PERSIST', meta_key)
+        end
 
         -- Track metrics
         track_metric(site_id, 'stores', 1)
