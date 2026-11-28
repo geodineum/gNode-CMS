@@ -44,7 +44,7 @@ The async handlers delegate to the sync ones over a pooled connection (no `async
 
 | Command | Required params | Optional params (defaults) | Returns |
 |---|---|---|---|
-| `asset_store` | `key: string`, `content: string` | `content_type: string`, `ttl: u64=0` (0 = no expiry; the meta HASH is never given the TTL), `minify: bool`, `gzip: bool`, `version: string=1` | `{ok:bool, asset_id:string, key, size:int, content_type:string, etag:string, version, stored_at:int}` |
+| `asset_store` | `key: string`, `content: string` | `content_type: string`, `ttl: u64=0` (0 = no expiry; the meta HASH gets the same TTL), `minify: bool`, `gzip: bool`, `version: string=1` | `{ok:bool, asset_id:string, key, size:int, content_type:string, etag:string, version, stored_at:int}` |
 | `asset_get` | `key: string` | `decompress: bool=true` | `{ok:bool, asset_id, content:string, content_type, size:int, version:string, etag:string, compressed:bool, stored_at:int, updated_at:int, decompressed?:bool}` |
 | `asset_delete` | `key: string` | — | `{ok:bool, deleted:bool, asset_id}` |
 | `asset_list` | — | `content_type: string`, `cursor: string=0`, `count: u64=100` | `{ok:bool, assets:[{id, content_type, size:int, stored_at:int, version, etag, compressed:bool}], count:int, cursor:string, has_more:bool}` (SCAN cursor; no consistency if keys change mid-iteration) |
