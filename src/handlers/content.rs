@@ -52,7 +52,7 @@ pub fn register(
                 "content": {"type": "string", "description": "The content to store"},
                 "content_type": {"type": "string", "description": "MIME type (e.g. text/html)", "default": "auto-detected"},
                 "ttl": {"type": "integer", "description": "Time-to-live in seconds", "default": 3600},
-                "compress": {"type": "boolean", "description": "Enable gzip compression", "default": false}
+                "gzip": {"type": "boolean", "description": "Compress the stored content (sync handler; the async handler stores it as given)", "default": false}
             },
             "required": ["key", "content"]
         }),
@@ -78,8 +78,7 @@ pub fn register(
         params_schema: json!({
             "type": "object",
             "properties": {
-                "key": {"type": "string", "description": "Storage key to retrieve"},
-                "decompress": {"type": "boolean", "description": "Auto-decompress if compressed", "default": true}
+                "key": {"type": "string", "description": "Storage key to retrieve (compressed content is decompressed per its stored metadata)"}
             },
             "required": ["key"]
         }),
@@ -147,13 +146,17 @@ pub fn register(
         params_schema: json!({
             "type": "object",
             "properties": {
+                "bundle_id": {"type": "string", "description": "Bundle identifier"},
                 "assets": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "Asset keys to bundle"
-                }
+                    "description": "Asset keys to bundle (at least one)"
+                },
+                "bundle_type": {"type": "string", "description": "js, css or mixed (the async handler defaults to mixed; the sync handler requires it)", "default": "mixed"},
+                "minify": {"type": "boolean", "default": false},
+                "ttl": {"type": "integer", "description": "Time-to-live in seconds"}
             },
-            "required": ["assets"]
+            "required": ["bundle_id", "assets"]
         }),
         returns_schema: json!({
             "type": "object",

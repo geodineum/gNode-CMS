@@ -47,14 +47,15 @@ pub fn register(
             "type": "object",
             "properties": {
                 "template_id": {"type": "string", "description": "Template identifier"},
-                "variables": {"type": "object", "description": "Template variables"}
+                "variables": {"type": "object", "description": "Template variables"},
+                "cache_output": {"type": "boolean", "description": "Also cache the rendered output"}
             },
             "required": ["template_id"]
         }),
         returns_schema: json!({
             "type": "object",
             "properties": {
-                "rendered": {"type": "string", "description": "Rendered template output"}
+                "html": {"type": "string", "description": "Rendered template output"}
             }
         }),
         example: r#"{"cmd":"render_template","params":{"template_id":"homepage","variables":{"title":"Welcome"}}}"#,
@@ -92,9 +93,11 @@ pub fn register(
         params_schema: json!({
             "type": "object",
             "properties": {
-                "fragment_id": {"type": "string", "description": "Fragment identifier"}
+                "key": {"type": "string", "description": "Fragment cache key"},
+                "hx_trigger": {"type": "string", "description": "HX-Trigger header value to send with the fragment"},
+                "cache_control": {"type": "string", "description": "Cache-Control value to send with the fragment"}
             },
-            "required": ["fragment_id"]
+            "required": ["key"]
         }),
         returns_schema: json!({
             "type": "object",
@@ -103,7 +106,7 @@ pub fn register(
                 "headers": {"type": "object", "description": "HTTP headers"}
             }
         }),
-        example: r#"{"cmd":"serve_fragment","params":{"fragment_id":"nav-header"}}"#,
+        example: r#"{"cmd":"serve_fragment","params":{"key":"nav-header"}}"#,
         async_capable: true,
         lane: Lane::Concurrent,
     });
@@ -180,7 +183,7 @@ pub fn handle_render_template(
 ///
 /// Unlike render_template (which renders a pre-registered template by ID),
 /// this takes raw Tera template content as a string. Used by
-/// TemplateManagerPro::render() for ad-hoc inline template rendering.
+/// a template manager for ad-hoc inline template rendering.
 ///
 /// The Tera instance is ephemeral (created per call, not cached) — this
 /// trades a few ms of parse overhead for the ability to render arbitrary
