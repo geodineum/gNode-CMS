@@ -1,58 +1,66 @@
 # gNode-CMS — Integration Contract
 
-> Reflects the canonical `remediation/ch1-deep` branch (the consolidated CMS).
 > CH1 default companion extension. Source of truth = code in this repo; keep
 > this + `CONTRACT.scn.md` in sync with any change to `extension.yaml`, the four
-> handlers, or `gnode_asset.lua` (those changes also require a re-sign).
+> handlers, or `gnode_asset.lua`. Those four files are signed: a change to any of them
+> requires a re-sign. `config_schema.yaml` and the docs are not signed.
 
-**Role:** Signed Rust extension compiled into the gNode daemon. Provides Content Management System capabilities — template rendering, content storage/caching, asset bundling, and message-format registration — exposed as **19 registered daemon commands** across four handler families (`src/handlers/{template,content,asset,format}.rs`). State lives entirely in ValKey; the extension itself is a stateless command dispatcher.
+**Role:** Signed Rust extension compiled into the gNode daemon (its Lua library is loaded into ValKey). Provides Content Management System capabilities — template rendering, content storage/caching, asset bundling, and message-format registration — exposed as **19 registered daemon commands** across four handler families (`src/handlers/{template,content,asset,format}.rs`). State lives entirely in ValKey; the extension itself is a stateless command dispatcher.
 
-`name: cms` · `version: 1.0.0` · `rust_feature: cms` (extension.yaml). No `tier:` field — tier is resolved by the daemon, not declared in the manifest. Ships as the default extension with gNode; serves as the reference implementation for the gNode extension system. Discovery: gNode `build.rs` reads `GNODE_EXT_CMS_PATH`, else a sibling clone at `../gNode-CMS/`.
+`name: cms` · `version: 2.0.0` · `rust_feature: cms` · `enabled: true` · `lua_libraries: [gnode_asset]` · `handler_files`: the four handlers (extension.yaml). No `tier:` field — tier is resolved by the daemon, not declared in the manifest. Ships as the default extension with gNode; serves as the reference implementation for the gNode extension system.
+
+Discovery: gNode's `build.rs` verifies and stages every signed extension found under `GNODE_EXT_DIR` (one subdirectory per extension). `GNODE_EXT_CMS_PATH` only re-triggers a build; there is no sibling-clone lookup. Verify a checkout with `gnode-daemon verify-extension <dir>`.
+
+**Which handler answers.** The daemon prefers the async handler of a command on both lanes; the replies below are the async shapes, and every async reply of a template or content command also carries `async: true`. The sync handlers (used only where no async handler is registered) differ where noted. Every command is also registered under its upper-case name (`RENDER_TEMPLATE`, `CONTENT_STORE`, `ASSET_STORE`, `MANIFEST_SET`, `REGISTER_FORMAT`, …) in the async table.
 
 ---
 
 ## 1. PROVIDES
 
-19 commands registered into the daemon's command dispatcher at init via each handler's `register()` (e.g. `template.rs:28-193`). Each command is invoked through the daemon's normal command path; parameters arrive as a JSON object (`Command{id, parameters}`), results are `CommandResult` (`{success(Value)|error(String)|success_json(String)}`, `template.rs:34,254-259`).
+19 commands registered into the daemon's command dispatcher at init via each handler's `register()` (`register()` in each handler file). Each command is invoked through the daemon's normal command path; parameters arrive as a JSON object (`Command{id, parameters}`), results are `CommandResult` (`{success(Value)|error(String)|success_json(String)}`, `CommandResult` in the daemon's handler types).
 
 ### 1.1 Template commands (`src/handlers/template.rs`)
 
 | Command | Required params | Optional params | Returns |
 |---|---|---|---|
-| `render_template` | `template_id: string` | `variables: object`, `cache_output: bool` | `{status:ok, html:string, template_id:string, cached:bool}` (template.rs:34,77-79,199-260) |
-| `render_string` | `template: string` (ad-hoc Tera source) | `variables: object` | `{html:string}` — renders an unregistered template string; `Lane::Concurrent`, async-capable (template.rs:85-105,288-350) |
-| `serve_fragment` | `key: string` | `hx_trigger: string`, `cache_control: string` | `{status:ok, html:string, headers:object, key:string}` (template.rs:35,85-101,262-333) |
+| `render_template` | `template_id: string` (registered earlier by `template_fragment`) | `variables: object`, `cache_output: bool` (also caches the output at `{site_id}:cache:template:{template_id}:output` for a fixed 3600 s) | `{status:"ok", html:string, template_id:string, cached:bool}` (`handle_render_template_async`) |
+| `render_string` | `template: string` (ad-hoc Tera source) | `variables: object` | `{status:"ok", html:string}` — renders an unregistered template string with an ephemeral Tera instance; `Lane::Concurrent`, async-capable (`handle_render_string_async`) |
+| `serve_fragment` | `key: string` (a cache key, read with `GNODE_CACHE_GET`) | `hx_trigger: string`, `cache_control: string` | `{status:"ok", html:string, headers:object, key:string}`; headers: `Content-Type: text/html; charset=utf-8`, `Cache-Control` (default `public, max-age=31536000, immutable`), weak hash `ETag`, `HX-Trigger` when given (`handle_serve_fragment_async`) |
 
 ### 1.2 Content commands (`src/handlers/content.rs`)
 
 | Command | Required params | Optional params (defaults) | Returns |
 |---|---|---|---|
-| `content_store` | `key: string`, `content: string` | `content_type: string`, `ttl: u64=3600`, `headers: object`, `minify: bool`, `gzip: bool` | `{stored:bool, key, content_type, original_size:int, stored_size:int, minified:bool, compressed:bool, ttl:u64}` (content.rs:31,47-75,182-316) |
-| `content_retrieve` | `key: string` | `decompress: bool=true` | `{content:string, key, retrieved_at:number, metadata?:object, headers?:object}` (content.rs:32,77-101,318-404) |
-| `template_fragment` | `template_id: string`, `content: string` | `variables: object`, `ttl: u64=7200` | `{stored:bool, template_id, dependencies:[string], registered_in_topology:bool, ttl:u64}` (content.rs:33,103-132,407-506) |
-| `asset_bundle` | `bundle_id: string`, `assets: [string]`, `bundle_type: string` (`js\|css\|mixed`) | `minify: bool`, `ttl: u64=14400` | `{bundled:bool, bundle_id, assets_included:[string], original_size:int, bundled_size:int, compression_ratio:float, ttl:u64}` (content.rs:34,134-162,509-621) |
+| `content_store` | `key: string`, `content: string` | `content_type: string` (auto-detected from key/content when absent), `ttl: u64=3600`, `minify: bool=false`; `gzip` and `headers` are honoured by the sync handler only | `{stored:bool, key, content_type, original_size:int, stored_size:int, minified:bool, ttl:u64, async:true}` (sync adds `compressed:bool`) |
+| `content_retrieve` | `key: string` | — (decompression follows the stored metadata) | `{content:string, key, retrieved_at:number, metadata?:object, async:true}` (sync adds `headers?:object`) |
+| `template_fragment` | `template_id: string`, `content: string` | `variables: object` (sync only), `ttl: u64=7200` | `{stored:bool, template_id, dependencies:[string], registered_in_topology:bool, ttl:u64, async:true}`; `registered_in_topology` is always `true`, kept for wire compatibility, and does not mean topology registration |
+| `asset_bundle` | `bundle_id: string`, `assets: [string]` (cache keys) | `bundle_type: string` (`js\|css\|mixed`, async default `mixed`; the sync handler requires it), `minify: bool`, `ttl: u64` (async default 3600; sync 14400) | async: `{bundled:bool, bundle_id, bundle_type, assets_bundled:int, assets_failed:int, original_size:int, stored_size:int, minified:bool, ttl:u64, async:true}`; sync: `{bundled, bundle_id, assets_included:[string], original_size, bundled_size, compression_ratio:float, ttl}` |
+
+`template_fragment` registers the template with the daemon's Tera engine and stores its body; include dependencies go into a daemon-local template graph, and a circular include is refused. `asset_bundle` concatenates cache entries (`GNODE_CACHE_GET`); it is not the manifest bundle of §1.3.
 
 ### 1.3 Asset & manifest commands (`src/handlers/asset.rs`)
 
+The async handlers delegate to the sync ones over a pooled connection (no `async` field in the reply).
+
 | Command | Required params | Optional params (defaults) | Returns |
 |---|---|---|---|
-| `asset_store` | `key: string`, `content: string` | `content_type: string`, `ttl: u64=0`, `minify: bool`, `gzip: bool`, `version: string=1` | `{ok:bool, asset_id:string, size:int, content_type:string, etag:string}` (asset.rs:39,71-101,339-429) |
-| `asset_get` | `key: string` | `decompress: bool=true` | `{ok:bool, asset_id, content:string, content_type, version:string, etag:string, decompressed?:bool}` (asset.rs:40,103-129,432-489) |
-| `asset_delete` | `key: string` | — | `{ok:bool, deleted:bool}` (asset.rs:41,131-152,491-528) |
-| `asset_list` | — | `content_type: string`, `cursor: string=0`, `count: u64=100` | `{ok:bool, assets:[{id, content_type, size:int, stored_at:int, version, etag, compressed:bool}], count:int, cursor:string, has_more:bool}` (asset.rs:42,154-179,531-567) |
-| `manifest_set` | `manifest_id: string`, `manifest: {layout:string (`cube\|tesseract\|grid\|custom`)}` | manifest also: `type: string (inline\|reference\|hybrid)=inline`, `version: string=1.0.0`, `slot_count:int`, `slots:array`, `sections:object`, `build_options:object` | `{ok:bool, manifest_id, updated:bool, layout:string, slot_count:int, stored_at:int}` (asset.rs:45,181-218,575-622) |
-| `manifest_get` | `manifest_id: string` | — | `{ok:bool, manifest:{id, type, version, layout, slot_count, slots, sections, build_options, created_at, updated_at}}` (asset.rs:46,220-241,625-661) |
-| `manifest_delete` | `manifest_id: string` | — | `{ok:bool, deleted:bool}` (asset.rs:47,243-264,664-700) |
-| `manifest_list` | — | — | `{ok:bool, manifests:[{id, layout, slot_count, version, updated_at}], count:int}` (asset.rs:48,266-286,703-730) |
+| `asset_store` | `key: string`, `content: string` | `content_type: string`, `ttl: u64=0` (0 = no expiry; the meta HASH is never given the TTL), `minify: bool`, `gzip: bool`, `version: string=1` | `{ok:bool, asset_id:string, key, size:int, content_type:string, etag:string, version, stored_at:int}` |
+| `asset_get` | `key: string` | `decompress: bool=true` | `{ok:bool, asset_id, content:string, content_type, size:int, version:string, etag:string, compressed:bool, stored_at:int, updated_at:int, decompressed?:bool}` |
+| `asset_delete` | `key: string` | — | `{ok:bool, deleted:bool, asset_id}` |
+| `asset_list` | — | `content_type: string`, `cursor: string=0`, `count: u64=100` | `{ok:bool, assets:[{id, content_type, size:int, stored_at:int, version, etag, compressed:bool}], count:int, cursor:string, has_more:bool}` (SCAN cursor; no consistency if keys change mid-iteration) |
+| `manifest_set` | `manifest_id: string`, `manifest: {layout:string}` (`layout` is required; conventionally `cube`, `tesseract`, `grid` or `custom`, not validated) | manifest also: `type: string=inline` (conventionally `inline`, `reference`, `hybrid`; not validated), `version: string=1.0.0`, `slot_count:int`, `slots:array`, `sections:object`, `build_options:object` | `{ok:bool, manifest_id, updated:bool, layout:string, slot_count:int, stored_at:int}` |
+| `manifest_get` | `manifest_id: string` | — | `{ok:bool, manifest:{id, type, version, layout, slot_count, slots, sections, build_options, created_at, updated_at}}` |
+| `manifest_delete` | `manifest_id: string` | — | `{ok:bool, deleted:bool, manifest_id}`; also deletes the manifest's built bundle (`{site_id}:gnode:bundle:{manifest_id}` and `:meta`) and its index entry |
+| `manifest_list` | — | — | `{ok:bool, manifests:[{id, layout, slot_count, version, updated_at}], count:int}` |
 
 ### 1.4 Format commands (`src/handlers/format.rs`)
 
 | Command | Required params | Optional params (defaults) | Returns |
 |---|---|---|---|
-| `register_format` | `format_definition: object` | — | `{status:"registered", format_name:string}` (async adds `async:true`) (format.rs:49-58,204-216,285) |
-| `list_formats` | — | — | `array` of format-definition objects (deterministic; descriptor declares array) (format.rs:59-68,178-186,219-230) |
-| `detect_format` | `message: string` | — | `{format_name:string, version:string, confidence:number[0.0-1.0]}` (format.rs:69-78,112-132,233-244) |
-| `convert_format` | `source_format: string`, `target_format: string`, `message: string` | `source_version: string=1.0.0`, `target_version: string=1.0.0` | `object` (converted message in target format) (format.rs:79-88,135-175,247-258) |
+| `register_format` | `format_definition: object` | — | `{status:"registered", format_name:string}` (async adds `async:true`); the definition is persisted to ValKey through the format processor under the daemon's topology namespace (a persist failure only logs a warning) |
+| `list_formats` | — | — | `array` of format-definition objects (deterministic) |
+| `detect_format` | `message: string` | — | `{format_name:string, version:string, confidence:number[0.0-1.0]}` |
+| `convert_format` | `source_format: string`, `target_format: string`, `message: string` | `source_version: string=1.0.0`, `target_version: string=1.0.0` | `object` (converted message in target format) |
 
 ---
 
@@ -60,36 +68,36 @@
 
 | Dependency | From component | Expected form | Evidence |
 |---|---|---|---|
-| `GNODE_ASSET_*` Lua functions | ValKey (gnode_asset.lua) | FCALL: `STORE/GET/DELETE/LIST`, `MANIFEST_SET/GET/DELETE/LIST`, `BUILD_STATUS` — see §3.1 | asset.rs:405-420; gnode_asset.lua:83-674 |
-| `GNODE_CACHE_SET` / `GNODE_CACHE_GET` | gNode daemon (core Lua) | `FCALL GNODE_CACHE_SET 0 key content ttl site_id`; `FCALL GNODE_CACHE_GET 0 key site_id` → JSON string `{ok:bool, ...}` | template.rs:244-251,288-298; content.rs:275-301,341-351 |
-| `Command` struct | gNode daemon (command module) | `{id:string, parameters: JsonValue (Map<String,Value>)}`; `parameters.get(k) -> Option<Value>` | template.rs:199-222,332-338 |
-| `minify_safe`, `compress_smart`, `decode_and_decompress` | `crate::integration` | `minify_safe(content, ct) -> (string, {minified_size, reduction_ratio})`; `compress_smart(content, ct) -> Result<(string, should_use:bool, {algorithm, compressed_size, compression_ratio})>`; `decode_and_decompress(&str) -> Result<String>` | content.rs:20,216-242,368-377; asset.rs:27,375-399 |
-| `template_renderer`, `current_timestamp` | `crate::integration` (Tera, stream_utils) | template registration/rendering; timestamping | template.rs:230-237; content.rs:216-242 |
-| `GNodeSettings` | `crate::config` | default config for template rendering | template.rs:225; content.rs:434 |
-| Format processor (base-tier native) | `crate::daemon::GNodeDaemon::get_format_processor_ref()` | SOLE backing for all four format commands — format is a **BASE** capability, no premium gNode-BROKER dependency. Custom format definitions persist to ValKey via the processor; detect/convert/list are in-memory native compute. If the processor is uninitialized the command returns a hard error (`"Format processor not initialized"`) — no fallback. | format.rs:97-109,112-121,178-186 |
+| `GNODE_ASSET_*` Lua functions | ValKey (gnode_asset.lua) | FCALL: `STORE/GET/DELETE/LIST`, `MANIFEST_SET/GET/DELETE/LIST` — see §3.1 | `src/handlers/asset.rs`; `functions/gnode_asset.lua` |
+| `GNODE_CACHE_SET` / `GNODE_CACHE_GET` | gNode daemon (core Lua) | `FCALL GNODE_CACHE_SET 0 key content ttl site_id`; `FCALL GNODE_CACHE_GET 0 key site_id` → JSON string `{ok:bool, ...}` | `src/handlers/template.rs`, `content.rs` |
+| `Command` struct | gNode daemon (command module) | `{id:string, parameters: JsonValue (Map<String,Value>)}`; `parameters.get(k) -> Option<Value>` | `src/handlers/*.rs` |
+| `minify_safe`, `compress_smart`, `decode_and_decompress` | `crate::integration` | `minify_safe(content, ct) -> (string, {minified_size, reduction_ratio})`; `compress_smart(content, ct) -> Result<(string, should_use:bool, {algorithm, compressed_size, compression_ratio})>`; `decode_and_decompress(&str) -> Result<String>` | `content.rs`, `asset.rs` |
+| `template_renderer`, `current_timestamp` | `crate::integration` (Tera, stream_utils) | template registration/rendering; timestamping | `template.rs`, `content.rs` |
+| `GNodeSettings` | `crate::config` | default config for template rendering | `template.rs`, `content.rs` |
+| Format processor (base-tier native) | `crate::daemon::GNodeDaemon::get_format_processor_ref()` | SOLE backing for all four format commands — format is a **BASE** capability, no premium gNode-BROKER dependency. Custom format definitions persist to ValKey via the processor (namespace = the daemon's topology namespace); detect/convert/list are in-memory native compute. If the processor is uninitialized the command returns a hard error (`"Format processor not initialized"`) — no fallback. | `format.rs` |
 
-FCALL is dispatched through `crate::integration::valkey_functions::execute_function` / `execute_function_async` (sync + async variants; asset.rs:26, template.rs:244-251).
+FCALL is dispatched through `crate::integration::valkey_functions::execute_function` / `execute_function_async` (sync + async variants).
 
 ---
 
 ## 2a. Configuration (`config_schema.yaml`, component `gnode_cms`)
 
-Published to the daemon's config-schema surface; operator-settable per the schema's `mutable` flags.
+`config_schema.yaml` declares four keys, published to the daemon's config-schema surface only when `GEODINEUM_EXT_SCHEMAS_DIR` is set. **Nothing reads them yet**: the daemon's asset builder polls on a fixed 300 s interval, and minification and compression are per-command parameters.
 
-| Key | Type | Default | Mutable | Meaning |
+| Key | Type | Default | Declared mutable | Intended meaning |
 |---|---|---|---|---|
-| `CMS_TEMPLATE_CACHE_SIZE` | int | `256` | yes | In-process template-render cache capacity (entries). |
-| `CMS_MANIFEST_REBUILD_INTERVAL_SECS` | int | `30` | yes | Background manifest-builder poll interval (lower = faster asset-change detection, more CPU). |
+| `CMS_TEMPLATE_CACHE_SIZE` | int | `256` | yes | Template-render cache capacity (entries). |
+| `CMS_MANIFEST_REBUILD_INTERVAL_SECS` | int | `30` | yes | Manifest-builder poll interval. |
 | `CMS_COMPRESSION_LEVEL` | enum `off\|fast\|balanced\|max` | `balanced` | yes | Content-store compression preset. |
-| `CMS_MINIFY` | bool | `true` | yes | HTML/CSS/JS minification on store. |
+| `CMS_MINIFY` | bool | `true` | yes | Minification on store. |
 
 ---
 
 ## 3. Wire formats
 
-All persistent state is in ValKey. **Every key is site-scoped via a hash-tag `{site_id}`** for cluster co-location. `site_id` is passed to Lua as an FCALL argument — it is NOT enforced at the Lua layer; the caller is responsible for scope isolation (gnode_asset.lua; limitation below).
+All persistent state is in ValKey. Asset, manifest, cache and bundle keys are site-scoped via a hash-tag `{site_id}` for cluster co-location. `site_id` is passed to Lua as an FCALL argument — it is NOT enforced at the Lua layer; the caller is responsible for scope isolation. **Template registration and rendering are daemon-global**: the Tera engine, its dependency graph and the renderer's `template:{template_id}` keys are keyed by `template_id` alone, so two sites using the same `template_id` share one template (§6).
 
-### 3.1 `GNODE_ASSET_*` FCALL surface (gnode_asset.lua:83-674)
+### 3.1 `GNODE_ASSET_*` FCALL surface (`functions/gnode_asset.lua`)
 
 ```
 FCALL <fn> numkeys [key ...] arg1 arg2 ...
@@ -101,11 +109,12 @@ GNODE_ASSET_MANIFEST_SET(manifest_id, manifest_json, site_id)
 GNODE_ASSET_MANIFEST_GET(manifest_id, site_id)
 GNODE_ASSET_MANIFEST_DELETE(manifest_id, site_id)
 GNODE_ASSET_MANIFEST_LIST(site_id)
+GNODE_ASSET_EXISTS(asset_id, site_id)
 GNODE_ASSET_BUILD_STATUS(manifest_id, site_id)
 ```
-Lua additionally registers `GNODE_ASSET_BUILD_STATUS` and `GNODE_ASSET_EXISTS` — a superset; not every registered fn is called by the handlers.
+`GNODE_ASSET_EXISTS` and `GNODE_ASSET_BUILD_STATUS` are registered for direct FCALL use; no CMS command calls them.
 
-### 3.2 ValKey key patterns (evidence: gnode_asset.lua:12-17,107-116,173-174,232-240,314-350,404-427,468-479,526-542,575-602)
+### 3.2 ValKey key patterns
 
 | Key | Type | Contents |
 |---|---|---|
@@ -113,22 +122,29 @@ Lua additionally registers `GNODE_ASSET_BUILD_STATUS` and `GNODE_ASSET_EXISTS` �
 | `{site_id}:asset:{asset_id}:meta` | HASH | `id, ct, sz, cmp, sa, ua, v, etag` |
 | `{site_id}:asset:manifests` | SET | manifest IDs |
 | `{site_id}:asset:manifest:{manifest_id}` | HASH | `id, type, v, layout, sc, slots, sections, bo, ca, ua` |
-| `{site_id}:gnode:bundle:{manifest_id}` | STRING | gzip bundle (written by daemon background builder) |
+| `{site_id}:gnode:bundle:{manifest_id}` | STRING | gzip bundle (written by the daemon's background builder from manifests; not by `asset_bundle`) |
 | `{site_id}:gnode:bundle:{manifest_id}:meta` | HASH | `ba, sz, csz, ac, bv` |
-| `{site_id}:template:{template_id}` | STRING | template content |
-| `{site_id}:template:{template_id}:meta` | HASH | `type, stored_at, registered_in_topology, dependencies, variables` |
+| `{site_id}:cache:{key}` and `:meta` | STRING | `content_store` content and its JSON metadata |
+| `{site_id}:cache:bundle:{bundle_id}` and `:meta` | STRING | `asset_bundle` output and its JSON metadata |
+| `{site_id}:cache:template:{template_id}` | STRING | `template_fragment` body (TTL) |
+| `{site_id}:cache:template:{template_id}:meta` | STRING | JSON `type, stored_at, dependencies, registered_in_topology` (sync adds `variables`) |
+| `{site_id}:cache:template:{template_id}:output` | STRING | `render_template` output when `cache_output` is set (3600 s) |
+| `template:{template_id}`, `template:{template_id}:meta` | STRING | the daemon renderer's own copy; **not** site-scoped |
 | `{site_id}:metrics:asset` | HASH | `stores, gets, misses, deletes, total_bytes_stored, manifest_writes, manifest_deletes` |
+| `{site_id}:metrics:cache` | HASH | hit/miss/write counters written by the `GNODE_CACHE_*` functions |
 
-### 3.3 HASH field schemas (abbreviated in Lua, expanded in Rust JSON responses)
+Cache-backed keys go through gNode's `GNODE_CACHE_SET`, which prefixes `{site_id}:cache:`, rewrites a TTL of 0 to a default (3600 s; 60 s for `:req:` keys, 7 d for `:error:` keys) and caps every TTL at 30 days. Only `asset_store` honours `ttl=0` as "no expiry".
 
-- **Asset meta** (gnode_asset.lua:125-133,185-205): `id`(string), `ct`(content_type), `sz`(size), `cmp`(compressed bool), `sa`(stored_at int), `ua`(updated_at int), `v`(version), `etag`.
-- **Manifest** (gnode_asset.lua:417-427,481-499): `id`, `type`(`inline\|reference\|hybrid`), `v`(version), `layout`(`cube\|tesseract\|grid\|custom`), `sc`(slot_count), `slots`(JSON array), `sections`(JSON object), `bo`(build_options JSON), `ca`(created_at), `ua`(updated_at). Rust responses reconstruct full names (`version, slot_count, build_options, created_at, updated_at`) — mapping is implicit (see Adherence).
+### 3.3 HASH field schemas (abbreviated in the stored HASH, full names in replies)
+
+- **Asset meta**: `id`(string), `ct`(content_type), `sz`(size), `cmp`(compressed bool), `sa`(stored_at int), `ua`(updated_at int), `v`(version), `etag`.
+- **Manifest**: `id`, `type`, `v`(version), `layout`, `sc`(slot_count), `slots`(JSON array), `sections`(JSON object), `bo`(build_options JSON), `ca`(created_at), `ua`(updated_at). The Lua functions return the full names (`version, slot_count, build_options, created_at, updated_at`); the Rust handlers pass the Lua JSON through unchanged.
 
 ### 3.4 `GNODE_CACHE_SET` / `GNODE_CACHE_GET` response
-JSON string `{ok:bool, ...}`, or an error on parse failure (template.rs:244-251; content.rs:275-301).
+JSON string `{ok:bool, ...}`, or an error on parse failure.
 
 ### 3.5 Command parameter encoding (JSON)
-Template `variables` as objects; `manifest` as object with nested arrays/objects (JSON-encoded into Lua HASH fields); `format_definition` as nested JSON (template.rs:213-217; asset.rs:323-326; format.rs:98-102).
+Template `variables` as objects; `manifest` as object with nested arrays/objects (JSON-encoded into Lua HASH fields); `format_definition` as nested JSON.
 
 ---
 
@@ -136,10 +152,10 @@ Template `variables` as objects; `manifest` as object with nested arrays/objects
 
 | Type | Shape | Evidence |
 |---|---|---|
-| `CommandResult` | `{success(Value)->Self, error(String)->Self, success_json(String)->Self}` | template.rs:34,254-259 |
-| `CommandDescriptor` | `{lane:Lane, name:&str, category:&str, description:&str, params_schema:Value, returns_schema:Value, example:&str, async_capable:bool}` | template.rs:58-79 |
-| `Lane` (enum) | `Concurrent` (descriptor lane field) | template.rs:59 |
-| `Command` (from `crate::daemon`) | `{id:string, parameters:Value (Map)}` | template.rs:199-209 |
+| `CommandResult` | `{success(Value)->Self, error(String)->Self, success_json(String)->Self}` | gNode `integration/handlers/types.rs` |
+| `CommandDescriptor` | `{lane:Lane, name:&str, category:&str, description:&str, params_schema:Value, returns_schema:Value, example:&str, async_capable:bool}` | `register()` in each handler |
+| `Lane` (enum) | `Concurrent` (default, all CMS commands) or `Ordered` | gNode `integration/handlers/types.rs` |
+| `Command` (from `crate::daemon`) | `{id:string, parameters:Value (Map)}` | `src/handlers/*.rs` |
 
 ---
 
@@ -163,19 +179,21 @@ Template `variables` as objects; `manifest` as object with nested arrays/objects
 
 ---
 
-## 6. Adherence (known mismatches / latent risks)
+## 6. Adherence (known mismatches / limitations)
 
-The ecosystem cross-check confirms gNode-CMS **ADHERES** on its two load-bearing external contracts:
-- **Signed-extension scheme** — `extension.sig` verifies against `AUTHOR_PUBKEY` (fingerprint `2ff9966fcad06b6d`) over a canonical hash of `extension.yaml` + handler_files + `gnode_asset` lua lib (ext_verify.rs:116-154). CMS ships exactly the files the canonical form covers.
-- **`GNODE_ASSET_*` FCALL names** — every function the Rust handlers invoke (STORE, GET, DELETE, LIST, MANIFEST_SET/GET/DELETE/LIST) is registered in gnode_asset.lua; Lua registers a superset (`BUILD_STATUS`, `EXISTS`).
+- **Signed-extension scheme.** `extension.sig` is 64 raw Ed25519 bytes over a canonical text of `extension.yaml` (hash) + the sorted `handler_files` + `lua_libraries`; it verifies against `AUTHOR_PUBKEY` (fingerprint `2ff9966fcad06b6d`; gNode `ext_verify.rs`). A build that fails verification skips the extension with a `cargo:warning`.
+- **`GNODE_ASSET_*` FCALL names.** Every function the Rust handlers invoke (STORE, GET, DELETE, LIST, MANIFEST_SET/GET/DELETE/LIST) is registered in `gnode_asset.lua`.
 
-Internal (within-component) risks observed in source — none currently break live interop, all flagged for hardening:
+Limitations:
 
-1. **Manual vs `build_key` key namespacing.** Lua `build_key` (gnode_asset.lua:52-69) normalizes both braced and bare `site_id` keys, but Rust handlers also construct keys manually for cache paths (e.g. template.rs:241 `template:{}:output`, content.rs:290,471) that do NOT pass through `build_key`. Risk: inconsistent key namespacing if these diverge.
-2. **Implicit Lua↔Rust field mapping.** Manifest/asset HASH fields are abbreviated in Lua (`v, sc, bo, ca, ua`) and reconstructed to full names in Rust JSON. The mapping is implicit and unvalidated (gnode_asset.lua:417-427,481-499).
-3. **No template_id / bundle_id namespace check.** `template_fragment` and `asset_bundle` both store via cache functions with auto-generated keys; no validation prevents collision (content.rs:422-425 vs 510-533).
-4. **Format commands: single deterministic native path (former divergence retired).** The premium gNode-BROKER FCALL path and any ValKey fallback have been removed; the four format commands are served solely by the base-tier native FormatProcessor. Each returns one deterministic shape: `register_format` → `{status:"registered", format_name}` (async adds `"async":true`, format.rs:212,285); `detect_format` → `{format_name, version, confidence}`; `convert_format` → the converted message value; `list_formats` → an array of format definitions. If the processor is uninitialized the command returns a hard error — there is no divergent `{status,result,timestamp}` wrapper and no `#[cfg(feature="cms")]` gate.
-5. **No asset size validation.** Neither Lua (gnode_asset.lua:106-117) nor the Rust call site (asset.rs:405-428) validates content size before FCALL — oversized assets may silently succeed/truncate.
-6. **site_id not enforced at Lua.** `site_id` is a plain FCALL argument; scope isolation is the caller's responsibility.
-
-(For the ecosystem-wide COMMS / face_mapping / health-metrics drift items, see those components' contracts — they do not involve gNode-CMS directly.)
+1. **Template ids are daemon-global (tenant isolation).** The Tera engine, template dependency graph and `template:{template_id}` keys are keyed by `template_id` only; `render_template` takes no site. Prefix template ids with the site yourself.
+2. **Key construction.** `gnode_asset.lua` builds its keys inline (its `build_key` helper is unused). `content_store`, `template_fragment` and `asset_bundle` go through gNode's `GNODE_CACHE_*`, whose `build_key` prefixes `{site_id}:cache:`.
+3. **No template_id / bundle_id collision check.** `template_fragment` and `asset_bundle` both store through the cache functions; nothing prevents a clash with a `content_store` key.
+4. **No asset size validation** in Lua or in the Rust call site before the FCALL.
+5. **`site_id` is not enforced in Lua.** Scope isolation is the caller's responsibility.
+6. **No transaction across multi-asset or manifest operations**; `manifest_delete` does not check bundle references.
+7. **`compressed` may not reflect storage** on the sync `content_store` (`compress_smart` may skip).
+8. **Handler divergence.** Sync and async handlers of the content commands return different shapes (§1.2); callers receive the async shape.
+9. **Config keys unread** (§2a).
+10. **Errors** are user-facing messages without structured retry codes.
+11. **Format commands** have one deterministic native path (no ValKey fallback, no feature gate); an uninitialized processor is a hard error.

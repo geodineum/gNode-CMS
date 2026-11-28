@@ -17,9 +17,9 @@ Built by **Niels Erik Toren** · signed gNode extension (compiles into the daemo
 ## What it is
 
 gNode-CMS is a **signed gNode extension**, not a standalone program. It has no
-binary of its own - its Rust handlers and Lua library are verified against the
-author key and compiled into the gNode daemon through the signed-extension
-pipeline. It ships loaded by default with every install and is the reference
+binary of its own - its Rust handlers are verified against the author key and
+compiled into the gNode daemon through the signed-extension pipeline, and its
+Lua library is loaded into ValKey. It ships loaded by default with every install and is the reference
 implementation of the gNode extension system.
 
 Once loaded, it adds a content-management surface to the daemon: rendering
@@ -34,11 +34,10 @@ the `GNODE_ASSET_*` FCALL library. You invoke them through the gNode wire
 protocol (an `XADD` to the unified stream, or via `gNode-Client`), exactly like a
 base command; you never call this repository directly.
 
-That surface has one catalogue, and it is gNode's:
-**`gNode/COMMAND_SCHEMA.md`** lists every CMS command and every `GNODE_ASSET_*`
-function with its parameters - and gNode's own schema checker verifies it against
-a CMS-loaded build, so the catalogue can't silently drift. This extension's
-integration specifics live in **[`CONTRACT.md`](CONTRACT.md)**.
+Each command's parameters and returns, the `GNODE_ASSET_*` FCALL contract and the
+ValKey key patterns are in **[`CONTRACT.md`](CONTRACT.md)**. gNode's
+`COMMAND_SCHEMA.md` lists the command names; its checker compares names and
+counts, not parameters, so `CONTRACT.md` is the parameter reference.
 
 **Internal** - the handler sources under `src/handlers/` and
 `functions/gnode_asset.lua` are implementation; they are covered by the
@@ -60,14 +59,14 @@ extension signature and change together with a re-sign.
 The precise integration surface - each command's parameters and returns, the
 `GNODE_ASSET_*` FCALL contract, the ValKey key patterns, and the configuration
 schema - is in **[`CONTRACT.md`](CONTRACT.md)**. Agents should prime from
-**[`CONTRACT.scn.md`](CONTRACT.scn.md)**. The full command catalogue is
-`gNode/COMMAND_SCHEMA.md`.
+**[`CONTRACT.scn.md`](CONTRACT.scn.md)**.
 
 ## Quick start
 
 gNode-CMS is already loaded on any standard install - there is nothing to
 install. Confirm the daemon sees it, then call a CMS command over the wire (the
-braces are a literal ValKey cluster hash-tag):
+braces are a literal ValKey cluster hash-tag; run this on the master, where the
+admin credential lives, or use your site's own credential):
 
 ```sh
 AUTH="$(sudo cat /etc/geodineum/credentials/valkey.password)"
@@ -83,7 +82,7 @@ REDISCLI_AUTH="$AUTH" redis-cli -p 47445 XADD '{mysite}:gnode:unified:production
     p '{"key":"main.css","content":"body{color:#111}","content_type":"text/css","minify":true,"gzip":true}'
 ```
 
-Each command's parameters are in `gNode/COMMAND_SCHEMA.md`. In practice the
+Each command's parameters are in [`CONTRACT.md`](CONTRACT.md) section 1. In practice the
 WordPress themes reach these commands through `gCore` and `gNode-Client` rather
 than raw `XADD`.
 
@@ -97,15 +96,14 @@ than raw `XADD`.
   the daemon runs with a reduced surface. Any change to a signed file must be
   re-signed in the same commit.
 - **Loaded by default, opt-out only.** It ships with every install; set
-  `GEODINEUM_SKIP_CMS=true` at build time to leave it out.
+  `GEODINEUM_SKIP_CMS=true` when running the Geodineum `install.sh` to leave it out.
 - **Format commands are a base capability** - there is no premium gate; the four
   format commands are served by gNode's native format engine.
 
 ## Collaborate
 
-Contributions are welcome. Open issues and pick up work on the ecosystem board
-at [geodineum.com](https://geodineum.com); issues tagged `good-first-issue` are
-a good place to start.
+Contributions are welcome. Open an issue or pick up
+existing ones on the repository's Issues page.
 
 - Fork, branch, and open a pull request against `main`.
 - Any change to a wire contract must update **both** `CONTRACT.md` and
