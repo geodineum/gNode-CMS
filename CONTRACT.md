@@ -95,7 +95,7 @@ FCALL is dispatched through `crate::integration::valkey_functions::execute_funct
 
 ## 3. Wire formats
 
-All persistent state is in ValKey. Asset, manifest, cache and bundle keys are site-scoped via a hash-tag `{site_id}` for cluster co-location. `site_id` is passed to Lua as an FCALL argument — it is NOT enforced at the Lua layer; the caller is responsible for scope isolation. **Template registration and rendering are daemon-global**: the Tera engine, its dependency graph and the renderer's `template:{template_id}` keys are keyed by `template_id` alone, so two sites using the same `template_id` share one template (§6).
+All persistent state is in ValKey. Asset, manifest, cache, bundle and template keys are site-scoped via a hash-tag `{site_id}` for cluster co-location. `site_id` is stamped from the command stream by gNode's `tenant_guard` and passed to both `template_renderer::*_for_site(site_id, ...)` (scoping Tera, `TEMPLATE_DEPS`, and `{site_id}:template:{template_id}` keys per site, and rewriting `include`/`extends`/`import` literals per site) and to Lua as an FCALL argument (`site_id` is not re-enforced inside Lua). Two sites registering the same `template_id` (e.g. `homepage`) are isolated and cannot overwrite or render each other's templates.
 
 ### 3.1 `GNODE_ASSET_*` FCALL surface (`functions/gnode_asset.lua`)
 
@@ -129,7 +129,7 @@ GNODE_ASSET_BUILD_STATUS(manifest_id, site_id)
 | `{site_id}:cache:template:{template_id}` | STRING | `template_fragment` body (TTL) |
 | `{site_id}:cache:template:{template_id}:meta` | STRING | JSON `type, stored_at, dependencies, registered_in_topology` (sync adds `variables`) |
 | `{site_id}:cache:template:{template_id}:output` | STRING | `render_template` output when `cache_output` is set (3600 s) |
-| `template:{template_id}`, `template:{template_id}:meta` | STRING | the daemon renderer's own copy; **not** site-scoped |
+| `{site_id}:template:{template_id}`, `{site_id}:template:{template_id}:meta` | STRING | the daemon renderer's site-scoped copy (Tera + `TEMPLATE_DEPS` keyed internally as `{site_id}__{template_id}`) |
 | `{site_id}:metrics:asset` | HASH | `stores, gets, misses, deletes, total_bytes_stored, manifest_writes, manifest_deletes` |
 | `{site_id}:metrics:cache` | HASH | hit/miss/write counters written by the `GNODE_CACHE_*` functions |
 
@@ -186,7 +186,7 @@ Template `variables` as objects; `manifest` as object with nested arrays/objects
 
 Limitations:
 
-1. **Template ids are daemon-global (tenant isolation).** The Tera engine, template dependency graph and `template:{template_id}` keys are keyed by `template_id` only; `render_template` takes no site. Prefix template ids with the site yourself.
+1. **Template ids are site-scoped (resolved 2026-12-01).** Both `template_fragment` and `render_template` pass the daemon-stamped `site_id` to `template_renderer::*_for_site`, isolating Tera entries, `TEMPLATE_DEPS`, `include`/`extends`/`import` references, and `{site_id}:template:{template_id}` ValKey keys per site. Non-literal include/extends/import tags (lists or variables) are refused. Changing the CMS handlers requires re-signing `extension.sig` and rebuilding `gNode`.
 2. **Key construction.** `gnode_asset.lua` builds its keys inline (its `build_key` helper is unused). `content_store`, `template_fragment` and `asset_bundle` go through gNode's `GNODE_CACHE_*`, whose `build_key` prefixes `{site_id}:cache:`.
 3. **No template_id / bundle_id collision check.** `template_fragment` and `asset_bundle` both store through the cache functions; nothing prevents a clash with a `content_store` key.
 4. **No asset size validation** in Lua or in the Rust call site before the FCALL.

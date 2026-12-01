@@ -147,7 +147,8 @@ pub fn handle_render_template(
     // Render template using template_renderer module
     let variables = params.variables.unwrap_or_else(|| json!({}));
 
-    let html = match crate::integration::template_renderer::render_template(
+    let html = match crate::integration::template_renderer::render_template_for_site(
+        site_id,
         &params.template_id,
         &variables,
         &config
@@ -329,7 +330,8 @@ pub fn handle_render_template_async<'a>(
         let config = crate::config::GNodeSettings::default();
         let variables = params.variables.unwrap_or_else(|| json!({}));
 
-        let html = match crate::integration::template_renderer::render_template(
+        let html = match crate::integration::template_renderer::render_template_for_site(
+            site_id,
             &params.template_id,
             &variables,
             &config

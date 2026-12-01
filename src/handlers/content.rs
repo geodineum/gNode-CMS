@@ -442,8 +442,9 @@ pub fn handle_template_fragment(
     // Get config for template_renderer
     let config = crate::config::GNodeSettings::default();
 
-    // Register template with Tera engine + topology (validates syntax, tracks dependencies, detects cycles)
-    let extracted_partials = match crate::integration::template_renderer::register_template(
+    // Register template with Tera engine + dependency graph scoped to site_id
+    let extracted_partials = match crate::integration::template_renderer::register_template_for_site(
+        site_id,
         &params.template_id,
         &params.content,
         &config
@@ -834,9 +835,10 @@ pub fn handle_template_fragment_async<'a>(
             .and_then(|v| v.as_u64())
             .unwrap_or(7200); // Default 2 hours for templates
 
-        // Register template with Tera engine (sync but fast in-memory operation)
+        // Register template with Tera engine scoped to site_id (sync but fast in-memory operation)
         let config = crate::config::GNodeSettings::default();
-        let extracted_partials = match crate::integration::template_renderer::register_template(
+        let extracted_partials = match crate::integration::template_renderer::register_template_for_site(
+            site_id,
             &template_id,
             &content,
             &config
