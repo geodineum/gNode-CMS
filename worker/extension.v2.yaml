@@ -1,0 +1,61 @@
+# gNode-CMS Format-Version 2 Extension Manifest Template
+# ======================================================
+#
+# Out-of-process Ed25519-verified worker manifest for gNode's ExtensionSupervisor
+# (`gnode-ext-ipc-v1` NDJSON protocol over stdin/stdout).
+#
+# To stage & sign a v2 release bundle:
+#   1. Build: `cargo build --offline --release --manifest-path worker/Cargo.toml`
+#   2. Copy `worker/target/release/gnode-cms-worker` to `bin/gnode-cms-worker`
+#      (regular file, non-symlink, non-world-writable).
+#   3. Copy this template to `extension.yaml` in the v2 staging directory alongside
+#      `functions/gnode_asset.lua` and sign with the offline Ed25519 author key
+#      using format-version 2 canonical hashes (`ext_verify::build_canonical_hashes_v2`).
+#
+# Legacy v1 files (`../extension.yaml`, `../extension.sig`, `../src/handlers/*.rs`,
+# `../functions/gnode_asset.lua`) remain untouched so existing v1 signatures stay valid.
+
+name: cms
+display_name: Content Management System (Out-of-Process Worker)
+version: "2.0.0"
+description: >-
+  Out-of-process gnode-ext-ipc-v1 worker for gNode-CMS: hardened Tera template
+  rendering with tenant isolation, AST-based CSS/HTML/JS minification and gzip
+  compression, ValKey asset/manifest management via host-mediated RPC, and
+  JSONSchema-validated message format detection & conversion.
+worker_binary: bin/gnode-cms-worker
+worker_mode: persistent
+lua_libraries:
+  - gnode_asset
+commands:
+  # Template commands (3)
+  - render_template
+  - render_string
+  - serve_fragment
+  # Content commands (4)
+  - content_store
+  - content_retrieve
+  - template_fragment
+  - asset_bundle
+  # Asset commands (8)
+  - asset_store
+  - asset_get
+  - asset_delete
+  - asset_list
+  - manifest_set
+  - manifest_get
+  - manifest_delete
+  - manifest_list
+  # Format commands (4)
+  - register_format
+  - list_formats
+  - detect_format
+  - convert_format
+limits:
+  max_memory_mb: 128
+  max_cpu_secs: 5
+  timeout_ms: 2000
+  max_output_bytes: 4194304
+  max_fds: 32
+  max_concurrent: 4
+enabled: true
